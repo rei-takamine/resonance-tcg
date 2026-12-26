@@ -1,10 +1,11 @@
 """Build a portable, offline HTML/ZIP. Usage: python build.py v0.12 [--allow-missing-art]."""
-import argparse, base64, json, re, zipfile
+import argparse, base64, json, re, shutil, zipfile
 from pathlib import Path
 
 p = argparse.ArgumentParser()
 p.add_argument("version")
 p.add_argument("--allow-missing-art", action="store_true")
+p.add_argument("--pages", action="store_true", help="Also build the split static site in docs/.")
 a = p.parse_args()
 if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+", a.version):
     p.error("Use a version such as v0.12.")
@@ -63,6 +64,8 @@ replacements = {
     "__VERSION__": a.version,
     "__ART__": json.dumps(art),
     "__LEADER_ART__": json.dumps(leaders),
+    "__STYLE__": source("style.css"),
+    "__CARDS__": source("cards.js"),
     "__ENGINE__": source("engine.js"),
     "__UI__": source("ui.js"),
     "__FX__": source("fx.js"),
@@ -78,3 +81,43 @@ with zipfile.ZipFile(out / f"{name}.zip", "w", zipfile.ZIP_DEFLATED) as z:
     z.write(html, html.name)
     z.write(root / "README.md", "遊び方.md")
 print(f"Built {html.name} with {len(art)}/20 card illustrations and {len(leaders)} leader skins.")
+
+if a.pages:
+    # Publish ordinary static files, no bundled/base64 images or inline code.
+    docs = root / "docs"
+    docs.mkdir(exist_ok=True)
+    (docs / ".nojekyll").touch()
+    styles = docs / "css"
+    scripts = docs / "js"
+    styles.mkdir(exist_ok=True)
+    scripts.mkdir(exist_ok=True)
+    for f in ("style.css", "fx.css"):
+        shutil.copyfile(root / f, styles / f)
+    for f in ("cards.js", "engine.js", "fx.js", "ui.js"):
+        shutil.copyfile(root / f, scripts / f)
+    def paths(items, folder):
+        return {i: f"art/{folder}{i:02}.jpg" for i in items}
+    (scripts / "art-assets.js").write_text(
+        "// Absolute URLs also work in CSS custom properties on external stylesheets.\n"
+        "const resolveArt=items=>Object.fromEntries(Object.entries(items).map(([id,url])=>[id,new URL(url,document.baseURI).href]));\n"
+        "const ART=resolveArt(" + json.dumps(paths(art, "")) +
+        "), LEADER_ART=resolveArt(" + json.dumps(paths(leaders, "leaders/")) +
+        "), FULL_ART=resolveArt(" + json.dumps(paths(full_art, "full/")) + ");\n",
+        encoding="utf-8",
+    )
+    for items, folder in ((art, ""), (leaders, "leaders/"), (full_art, "full/")):
+        (docs / "art" / folder).mkdir(parents=True, exist_ok=True)
+        for i in items:
+            f = Path("art") / folder / f"{i:02}.jpg"
+            shutil.copyfile(root / f, docs / f)
+    split = shell.replace("<style>__STYLE__</style>", '<link rel="stylesheet" href="css/style.css">')
+    split = split.replace('<style id="battle-effects">__FX_CSS__</style>', '<link rel="stylesheet" id="battle-effects" href="css/fx.css">')
+    split = split.replace('<script id="art-assets">const ART=__ART__, LEADER_ART=__LEADER_ART__, FULL_ART=__FULL_ART__;</script>',
+                          '<script src="js/art-assets.js"></script>')
+    for key, file in (("CARDS","cards.js"),("ENGINE","engine.js"),("FX","fx.js"),("UI","ui.js")):
+        split = split.replace("<script>__"+key+"__</script>", '<script src="js/'+file+'"></script>')
+    split = split.replace("__VERSION__", a.version)
+    if re.search(r"__[A-Z_]+__", split):
+        p.error("Unresolved placeholder in Pages HTML.")
+    (docs / "index.html").write_text(split, encoding="utf-8")
+    print(f"Built split Pages entry point with {len(art)+len(leaders)+len(full_art)} JPEG files.")

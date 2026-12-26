@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
-const file=pathToFileURL(path.join(__dirname,'dist',`Resonance-TCG-${process.env.GAME_VERSION||'v0.14'}.html`)).href;
+const file=process.env.GAME_URL || pathToFileURL(path.join(__dirname,'dist',`Resonance-TCG-${process.env.GAME_VERSION||'v0.14'}.html`)).href;
 const center=async locator=>{
  const box=await locator.boundingBox();assert.ok(box);return{x:box.x+box.width/2,y:box.y+box.height/2};
 };

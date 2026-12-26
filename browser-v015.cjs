@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const file=pathToFileURL(path.join(__dirname,'dist/Resonance-TCG-v0.15.html')).href;
+const file=process.env.GAME_URL || pathToFileURL(path.join(__dirname,'dist/Resonance-TCG-v0.15.html')).href;
 const unit=(p,uid)=>p.locator('[data-uid="'+uid+'"]');
 const hand=(p,i)=>p.locator('#hand [data-hand-index="'+i+'"]');
 const ability=p=>p.locator('.own .leader-ability');
