@@ -2,7 +2,7 @@
 
 ブラウザですぐ遊ぶ：[残響 TCG](https://rei-takamine.github.io/resonance-tcg/)（GitHub Pages）。
 
-オフライン版は ZIP を展開して `Resonance-TCG-v0.15.html` を Chrome / Edge で開いてください。サーバー、ネット接続、ログインは不要です。まずは課題CかCPU戦から。
+オフライン版は ZIP を展開して `Resonance-TCG-v0.16.html` を Chrome / Edge で開いてください。サーバー、ネット接続、ログインは不要です。まずは課題CかCPU戦から。
 
 - 手札のユニットは自分の場に、対象のある呪文は光っている対象に重ねると使えます。
 - 攻撃は自分のユニットを敵ユニットか敵リーダーの絵全体に重ねます。守護がいる間は守護だけに攻撃できます。対象に重ねると相打ちや印のプレビューが読めます。
@@ -23,13 +23,20 @@
 - `cards.js`：カード・リーダーのデータ。既存カードIDは変更しない。
 - `engine.js`：ルール・CPUロジック。 `ui.js`：入力・描画。 `fx.js`：演出。
 - `art/`：カード、リーダー、主力カードのJPEG素材。
-- `python build.py v0.15 --pages`：`docs/` の静的サイトを再生成（HTML、CSS、JS、JPEGを分離）。オンライン版はこの生成物から配信する。
-- `python build.py v0.15`：従来のオフライン用HTMLとZIPを `dist/` に生成。単一HTMLは配布用生成物に限り、ソースを直接編集しない。
+- `python build.py v0.16 --pages`：`docs/` の静的サイトを再生成（HTML、CSS、JS、JPEGを分離）。オンライン版はこの生成物から配信する。
+- `python build.py v0.16`：従来のオフライン用HTMLとZIPを `dist/` に生成。単一HTMLは配布用生成物に限り、ソースを直接編集しない。
 - 確認用ローカルサーバー：`python -m http.server 8000 --directory docs`、ブラウザで http://localhost:8000 を開く。
 
 ### 検証と参考
 
 - `node challenge-b-test.cjs`、`node fx-test.cjs`、`node leader-engine-test.cjs` で課題・効果の回帰テスト。
-- Playwright と Chromium がある環境で `node browser-v015.cjs`、`GAME_VERSION=v0.15 node browser-fx.cjs`、`GAME_VERSION=v0.15 node browser-challenge-b.cjs`。既存の Chromium は `BROWSER_EXECUTABLE` で指定できます。分割版は `GAME_URL=http://localhost:8000/ node browser-v015.cjs` 等で同じテストを実行できます。スクリーンショットは `node capture-v015.cjs`。スマホ幅とタッチは Chromium のエミュレーションで検証しています。
+- Playwright と Chromium がある環境で `node browser-v015.cjs`、`GAME_VERSION=v0.15 node browser-fx.cjs`、`GAME_VERSION=v0.15 node browser-challenge-b.cjs`。既存の Chromium は `BROWSER_EXECUTABLE` で指定できます。分割版は `GAME_URL=http://localhost:8000/ node browser-v015.cjs` 等で同じテストを実行できます。スクリーンショットとアセット読み込み・画面幅検証は `GAME_URL=http://localhost:8000/ node design-preview.cjs`。スマホ幅とタッチは Chromium のエミュレーションで検証しています。
 - 盤面、コスト、攻撃先の見せ方の参考: [シャドウバースWB公式ヘルプ](https://shadowverse-wb.com/ja/help/?tab=tab1)。表示を短く、操作先を大きくし、着弾の数字や主力の特別演出を使う考え方: [Mega CritのUI紹介](https://megacrit.com/news/2024-11-07-neowsletter-issue-4/)。イラスト・演出・音は本作独自です。
 - CPU同士の固定シード試行は `node leader-balance.cjs`。同条件でリーダー能力を無効にした比較は `NO_LEADERS=1 node leader-balance.cjs`。人間同士のバランス確認とは区別しています。
+
+### UI設計 v0.16
+- [Apple HIG Layout](https://developer.apple.com/design/human-interface-guidelines/layout)：主要操作の優先、段階的開示、タッチとキーボード双方。
+- [Material 3 Grids & spacing](https://m3.material.io/m3/pages/grids-spacing)：画面幅に応じた設定・盤面・詳細ペインの再配置。
+- [Fluent 2 Layout](https://fluent2.microsoft.design/layout) / [Carbon Spacing](https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview)：4・8pxを基準とする余白と役割別デザイントークン。
+- [Atlassian Spacing](https://atlassian.design/foundations/spacing/) / [Ant Grid](https://ant.design/components/grid/)：関連する操作をグループ化し、列の基準をそろえる。
+- カードアート、扇状手札、全リーダー肖像へのドラッグ攻撃、共鳴・能力・パズルのルールは変更しない。
