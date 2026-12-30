@@ -65,7 +65,7 @@ function log(s,x){
 function draw(s,i){let p=s.p[i];if(!p.draw.length){s.win=1-i;log(s,who(s,i)+'の山札切れ。');}else p.hand.push(p.draw.shift());}
 function turnStart(s){const p=s.p[s.cur];p.max=Math.min(10,p.max+1);p.mana=p.max;p.board.forEach(x=>x.ready=true);if(s.t)draw(s,s.cur);}
 function end(s){if(s.win!==null||s.pending.length)return false;if(s.trial==='spend'&&s.cur===0){s.win=1;log(s,'課題B：このターン中に敵リーダーを倒せませんでした。');return true;}if(s.trial==='reclaim'&&s.cur===0){s.win=1;log(s,'課題：体力を5まで回復できませんでした。');return true;}if(s.trial&&s.cur===0&&s.t>=9){s.win=1;log(s,'課題：次の自ターン終了までに決着できませんでした。');return true;}s.p[s.cur].board.forEach(x=>x.buff=0);s.p[s.cur].rushHand=null;s.cur=1-s.cur;s.t++;turnStart(s);return true;}
-function dead(s){ for(let i=0;i<2;i++){let p=s.p[i];for(const u of p.board)if(u.hp<=0&&C[u.id].mark)s.pending.push({i,mark:C[u.id].mark,name:C[u.id].name});p.board=p.board.filter(x=>x.hp>0);}}
+function dead(s){ for(let i=0;i<2;i++){let p=s.p[i];for(const u of p.board)if(u.hp<=0&&C[u.id].mark)s.pending.push({i,mark:C[u.id].mark,name:C[u.id].name});p.board=p.board.filter(x=>x.hp>0);}resolveAutomaticMarks(s);}
 function challenge(mode="save"){
  const s=create(starter('灰の炉'),starter('月の鐘楼'),1,()=>.9);
  s.cur=0;s.t=7;s.uid=2;s.trial=true;s.log=['課題：次の自分のターン終了までに敵の体力4を削り切る。敵の次の手は、火の粉→門番。'];
@@ -88,9 +88,39 @@ function challenge(mode="save"){
  if(mode==='reclaim')s.log=['課題C：このターン中に、あなたの体力を1から5まで回復する。'];
  return s;
 }
-function chooseMark(s,which){let d=s.pending[0];if(!d||!['','F','B'].includes(which)||(which&&d.mark!=='X'&&which!==d.mark))return false;s.pending.shift();if(which){s.p[d.i].echo=which;log(s,d.name+'から「'+markName[which]+'」の印を保存。');}
-else if(s.history&&s.p[d.i].echo)log(s,who(s,d.i)+'：'+d.name+'の印は取らず、「'+markName[s.p[d.i].echo]+'」を維持。');
-return true;}
+// Resolve queued deaths in order. Only a genuine choice can stop the game.
+// A flexible mark always offers Fire/Bell; when a fixed mark is identical or
+// the slot is empty it is gained immediately, even during the opponent's turn.
+function gainMark(s,d,which){
+ const p=s.p[d.i],same=p.echo===which;
+ p.echo=which;
+ log(s,d.name+'から「'+markName[which]+'」の印を'+(same?'獲得（同じ印を維持）。':'保存。'));
+}
+function resolveAutomaticMarks(s){
+ while(s.pending.length){
+  const d=s.pending[0],p=s.p[d.i];
+  if(d.mark==='X'||(p.echo&&p.echo!==d.mark))break;
+  s.pending.shift();gainMark(s,d,d.mark);
+ }
+}
+function markOptions(s){
+ const d=s.pending[0];if(!d||s.win!==null)return [];
+ if(d.mark==='X')return ['F','B'];
+ const e=s.p[d.i].echo;
+ return e&&e!==d.mark?[d.mark,'']:[];
+}
+function chooseMark(s,which){
+ const d=s.pending[0];if(!d||!markOptions(s).includes(which))return false;
+ s.pending.shift();
+ if(which)gainMark(s,d,which);
+ else log(s,who(s,d.i)+'：'+d.name+'の印は取らず、「'+markName[s.p[d.i].echo]+'」を維持。');
+ resolveAutomaticMarks(s);return true;
+}
+function preferredMark(s){
+ const d=s.pending[0];if(!d)return null;
+ const p=s.p[d.i];
+ return d.mark==='X'?(p.hp<=14?'B':'F'):p.echo==='F'&&d.mark==='B'&&p.hp>15?'':d.mark;
+}
 function echoOK(c,e){return e==='F'?['fire','bolt','arrow','echo'].includes(c.fx):e==='B'?['buff','priest','arrow','echo'].includes(c.fx):false;}
 function actions(s,i=s.cur){
  if(s.win!==null||s.pending.length||i!==s.cur)return [];
@@ -162,7 +192,7 @@ function use(s,ac,legal=actions(s)){
  }
  dead(s);if(q.hp<=0)s.win=i;if(s.trial==='reclaim'&&i===0&&p.hp>=5){s.win=0;log(s,'課題クリア：鐘を拾い直して4回復。');}return true;
 }
-function drain(s){while(s.pending.length){const d=s.pending[0],p=s.p[d.i];chooseMark(s,d.mark==='X'?(p.hp<=14?'B':'F'):p.echo==='F'&&d.mark==='B'&&p.hp>15?'':d.mark);}}
+function drain(s){resolveAutomaticMarks(s);while(s.win===null&&s.pending.length){if(!chooseMark(s,preferredMark(s)))throw new Error('Invalid queued mark');}}
 function value(s,i){if(s.win!==null)return s.win===i?1e4:-1e4;const total=o=>o.hp*.48+Math.min(o.hp,8)*.18+o.hand.length*.38+(o.echo?.36:0)+o.board.reduce((v,u)=>v+(C[u.id].a+u.buff)*.65+u.hp*.42+(C[u.id].tag==='g'?.33:0),0);return total(s.p[i])-total(s.p[1-i]);}
 // Evaluate attack value after casting a Rush-marked unit; treating the ability
 // as a one-step stat change would hide its benefit from the CPU.
@@ -202,5 +232,5 @@ function pick(s,allow=()=>true){const i=s.cur,p=s.p[i],a=actions(s).filter(allow
  }
  return best;
 }
-if(typeof module!=='undefined')module.exports={C,LEADERS,setLeaderClasses,leaderUnavailable,starter,create,end,actions,use,chooseMark,drain,pick,label,mulligan,challenge,codeDeck,deckFromCode,attackPreview};
+if(typeof module!=='undefined')module.exports={C,LEADERS,setLeaderClasses,leaderUnavailable,starter,create,end,actions,use,chooseMark,markOptions,resolveAutomaticMarks,preferredMark,drain,pick,label,mulligan,challenge,codeDeck,deckFromCode,attackPreview};
 

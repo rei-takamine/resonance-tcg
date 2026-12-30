@@ -56,7 +56,7 @@ const lethal=arena(1);lethal.p[1].board=[];lethal.p[1].hp=1;lethal.p[0].board[0]
 assert.deepEqual(totals(act(lethal,a=>a.k==='hit'&&a.target===-1)),[[1,-1,4,false]]);
 const mark=arena(1);mark.p[0].echo='F';
 const hit=act(mark,a=>a.k==='hit'&&a.target===3);
-assert.equal(get(hit,'damage').length,2);assert.ok(chooseMark(mark,'F'));
+assert.equal(get(hit,'damage').length,2);assert.equal(mark.p[0].echo,'F');assert.equal(mark.pending.length,0);
 console.log('FX: mapped 20/20 card styles and sounds; verified both actor sides, simultaneous death, exact overkill, Fire/Bell, combined damage, sweep, buffs, capped heals and leader hits.');
 const {create,setLeaderClasses,starter}=require('./engine');
 for(const klass of [0,1,2]){

@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {actions,challenge,chooseMark,end,use}=require('./engine');
+const {actions,challenge,chooseMark,markOptions,end,use}=require('./engine');
 const initial=challenge('spend');
 const wins=[];
 let total=0;
@@ -13,7 +13,7 @@ function allMoves(s,trail=[]){
   assert.equal(s.cur,0,'Challenge B must finish on the starting turn');
   if(s.pending.length){
     const {i,mark}=s.pending[0];
-    for(const choice of mark==='X'?['','F','B']:['',mark]){
+    for(const choice of markOptions(s)){
       const next=structuredClone(s);
       assert.ok(chooseMark(next,choice));
       allMoves(next,[...trail,{k:'mark',i,choice}]);
@@ -33,12 +33,11 @@ function allMoves(s,trail=[]){
 allMoves(initial);
 assert.equal(wins.length,8);
 for(const trail of wins){
-  const [first,reclaim,mark,third,...strikes]=trail;
-  assert.equal(trail.length,6);
+  const [first,reclaim,third,...strikes]=trail;
+  assert.equal(trail.length,5);
   assert.ok(first.k==='play'&&first.e==='F');
   assert.deepEqual(new Set([first.card,third.card]),new Set([2,7]));
   assert.ok(reclaim.k==='hit'&&reclaim.uid===1&&[5,6].includes(reclaim.target));
-  assert.deepEqual(mark,{k:'mark',i:0,choice:'F'});
   assert.equal(third.e,'F');
   for(const act of [first,third]){
     if(act.card===2)assert.equal(act.et,4,'shoot the 1-HP guard, not the decoy');

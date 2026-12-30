@@ -32,7 +32,8 @@ const file=process.env.GAME_URL || pathToFileURL(path.join(__dirname,'dist',`Res
   await drag(hand(0),unit(4));
   assert.equal(await unit(4).count(),0);
   await drag(unit(1),unit(5));
-  await p.getByRole('button',{name:'火の印を保存'}).click();
+  assert.equal(await p.locator('#choices button').count(),0,'empty Fire slot refills without a prompt');
+  assert.equal(await p.evaluate(()=>scene.p[0].echo),'F');
   await drag(hand(0),unit(6));
   assert.equal(await unit(6).count(),0);
   assert.equal(await unit(7).count(),1,'the non-Guard decoy need not be defeated');
