@@ -7,7 +7,7 @@ const url=process.env.GAME_URL||pathToFileURL(path.join(__dirname,'dist',`Resona
 (async()=>{
  const b=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
  try {
-  for(const cur of (process.env.ONLY_TURN===undefined?[0,1]:[Number(process.env.ONLY_TURN)])){
+  for(const cur of (process.env.ONLY_TURN===undefined?[0,1]:[Number(process.env.ONLY_TURN)]))for(const keep of [false,true]){
    const p=await b.newPage({viewport:{width:1280,height:950}});
    const errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.goto(url);await p.locator('#challengeSpend').click();
@@ -24,14 +24,14 @@ const url=process.env.GAME_URL||pathToFileURL(path.join(__dirname,'dist',`Resona
     await p.mouse.move(a.x+a.width/2,a.y+a.height/2);await p.mouse.down();
     await p.mouse.move(z.x+z.width/2,z.y+z.height/2,{steps:10});await p.mouse.up();
    }
-   await p.getByRole('button',{name:/鐘 → 火に上書き/}).click({timeout:3000});
+   await p.getByRole('button',{name:keep?'新しい印を取らない':/鐘 → 火に上書き/}).click({timeout:3000});
    await p.waitForTimeout(800);
    const got=await p.evaluate(()=>({cur:scene.cur,pending:scene.pending.length,disabled:document.querySelector('#end').disabled,echo:scene.p[0].echo,boards:scene.p.map(x=>x.board.length)}));
-   console.log('turn',cur,got);
+   console.log('turn',cur,'keep',keep,got);
    assert.equal(got.pending,0,'CPU-owned choice must be drained after human chooses');
    assert.equal(got.cur,0,'player must regain or retain their turn');
    assert.equal(got.disabled,false,'end turn must be clickable');
-   assert.equal(got.echo,'F');assert.deepEqual(got.boards,[0,0]);assert.deepEqual(errors,[]);
+   assert.equal(got.echo,keep?'B':'F');assert.deepEqual(got.boards,[0,0]);assert.deepEqual(errors,[]);
    await p.locator('#end').click();
    await p.waitForFunction(()=>scene.cur===0&&!scene.pending.length&&!document.querySelector('#end').disabled);
    await p.close();
