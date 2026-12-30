@@ -1,15 +1,24 @@
 const {C,LEADERS,markName,effects}=typeof module!=='undefined'?require('./cards'):CARD_DATA;
-function label(i){let c=C[i];return [c.tag==='r'?'速攻':c.tag==='g'?'守護':'',c.mark?'死亡：'+markName[c.mark]+'の印。':'',effects[c.fx]||''].filter(Boolean).join(' ');}
-const starter=set=>set==='葬鐘の回廊'?[1,6,10,11,12,13,15,16,18,19].flatMap(i=>[i,i]):C.flatMap((c,i)=>c.set===set?[i,i]:[]);
-// R1 freezes the first 20 card IDs. Counts, not draw order, are shared.
+const hasTag=(c,t)=>c.tag.includes(t);
+const tagLabel=c=>[['r','速攻'],['g','守護'],['v','威圧']].filter(([t])=>hasTag(c,t)).map(([,n])=>n).join('・');
+const attackStat=u=>C[u.id].a+(u.atkBonus??0)+(u.buff??0);
+function label(i){let c=C[i];return [tagLabel(c),hasTag(c,'v')?'威圧：守護を無視し、敵の攻撃対象にならない。呪文は有効。':'',c.mark?'死亡：'+markName[c.mark]+'の印。':'',effects[c.fx]||''].filter(Boolean).join(' ');}
+const STARTERS={
+ '灰の炉':[0,1,2,5,7,9,20,21,22,23],
+ '月の鐘楼':[10,12,13,14,16,17,19,24,25,27],
+ '葬鐘の回廊':[10,11,12,15,19,24,25,26,28,29]
+};
+const starter=set=>(STARTERS[set]??[]).flatMap(i=>[i,i]);
+// R1 freezes the first 20 card IDs and remains loadable. R2 appends new IDs.
 function codeDeck(counts){
- if(!Array.isArray(counts)||counts.length!==20||Array.from(counts).some(n=>!Number.isInteger(n)||n<0||n>2)||counts.reduce((a,b)=>a+b,0)!==20)return null;
- return 'R1-'+counts.join('');
+ if(!Array.isArray(counts)||![20,C.length].includes(counts.length)||Array.from(counts).some(n=>!Number.isInteger(n)||n<0||n>2)||counts.reduce((a,b)=>a+b,0)!==20)return null;
+ if(counts.length===20||counts.slice(20).every(n=>n===0))return 'R1-'+counts.slice(0,20).join('');
+ return 'R2-'+counts.join('');
 }
 function deckFromCode(text){
  if(typeof text!=='string')return null;
  const s=text.trim().toUpperCase();
- if(!/^R1-[012]{20}$/.test(s))return null;
+ if(!/^R1-[012]{20}$/.test(s)&&!(s.startsWith('R2-')&&s.length===C.length+3&&/^[012]+$/.test(s.slice(3))))return null;
  const counts=[...s.slice(3)].map(Number);
  return codeDeck(counts)?counts:null;
 }
@@ -30,7 +39,7 @@ function rushTargets(p,mana=p.mana){
  if(p.board.length>=5)return [];
  return p.hand.flatMap((id,h)=>{
   const c=C[id];
-  return c.h&&c.tag!=='r'&&c.c+LEADERS[0].cost<=mana?[h]:[];
+  return c.h&&!hasTag(c,'r')&&c.c+LEADERS[0].cost<=mana?[h]:[];
  });
 }
 function leaderUnavailable(s,i=s.cur){
@@ -63,7 +72,15 @@ function log(s,x){
  if(s.history)s.history.push('[R'+(1+Math.floor(s.t/2))+'・'+who(s,s.cur)+'] '+x);
 }
 function draw(s,i){let p=s.p[i];if(!p.draw.length){s.win=1-i;log(s,who(s,i)+'の山札切れ。');}else p.hand.push(p.draw.shift());}
-function turnStart(s){const p=s.p[s.cur];p.max=Math.min(10,p.max+1);p.mana=p.max;p.board.forEach(x=>x.ready=true);if(s.t)draw(s,s.cur);}
+function extraDraw(s,i,n,source){
+ let drawn=0;for(let j=0;j<n&&s.win===null;j++){const before=s.p[i].hand.length;draw(s,i);drawn+=s.p[i].hand.length-before;}
+ if(drawn)log(s,who(s,i)+'：'+source+'で'+drawn+'枚引いた。');
+}
+function turnStart(s){
+ const p=s.p[s.cur];p.max=Math.min(10,p.max+1);p.mana=p.max;p.board.forEach(x=>x.ready=true);
+ for(const u of p.board)if(C[u.id].fx==='story'&&p.hp<20){const hp=p.hp;p.hp=cap(p.hp+2);log(s,C[u.id].name+'：リーダーを'+(p.hp-hp)+'回復。');}
+ if(s.t)draw(s,s.cur);
+}
 function end(s){if(s.win!==null||s.pending.length)return false;if(s.trial==='spend'&&s.cur===0){s.win=1;log(s,'課題B：このターン中に敵リーダーを倒せませんでした。');return true;}if(s.trial==='reclaim'&&s.cur===0){s.win=1;log(s,'課題：体力を5まで回復できませんでした。');return true;}if(s.trial&&s.cur===0&&s.t>=9){s.win=1;log(s,'課題：次の自ターン終了までに決着できませんでした。');return true;}s.p[s.cur].board.forEach(x=>x.buff=0);s.p[s.cur].rushHand=null;s.cur=1-s.cur;s.t++;turnStart(s);return true;}
 function dead(s){ for(let i=0;i<2;i++){let p=s.p[i];for(const u of p.board)if(u.hp<=0&&C[u.id].mark)s.pending.push({i,mark:C[u.id].mark,name:C[u.id].name});p.board=p.board.filter(x=>x.hp>0);}resolveAutomaticMarks(s);}
 function challenge(mode="save"){
@@ -121,18 +138,22 @@ function preferredMark(s){
  const p=s.p[d.i];
  return d.mark==='X'?(p.hp<=14?'B':'F'):p.echo==='F'&&d.mark==='B'&&p.hp>15?'':d.mark;
 }
-function echoOK(c,e){return e==='F'?['fire','bolt','arrow','echo'].includes(c.fx):e==='B'?['buff','priest','arrow','echo'].includes(c.fx):false;}
+function echoOK(c,e){return e==='F'?['fire','bolt','arrow','echo','dispatch','pack','dragonRush'].includes(c.fx):e==='B'?['buff','priest','arrow','echo','scribe'].includes(c.fx):false;}
+const fireTarget=c=>['fire','arrow','echo'].includes(c.fx);
+const enemyTarget=c=>['pin','arrow','bolt','thread','seal'].includes(c.fx);
 function actions(s,i=s.cur){
  if(s.win!==null||s.pending.length||i!==s.cur)return [];
- const p=s.p[i],q=s.p[1-i], en=q.board.map(x=>x.uid), ally=p.board.map(x=>x.uid);const guard=q.board.filter(x=>C[x.id].tag==='g').map(x=>x.uid), a=[];
- for(const x of p.board)if(x.ready)for(const target of guard.length?guard:[-1,...en])a.push({k:'hit',uid:x.uid,target});
+ const p=s.p[i],q=s.p[1-i], en=q.board.map(x=>x.uid), ally=p.board.map(x=>x.uid);const attackable=q.board.filter(x=>!hasTag(C[x.id],'v')).map(x=>x.uid),guard=q.board.filter(x=>hasTag(C[x.id],'g')&&!hasTag(C[x.id],'v')).map(x=>x.uid), a=[];
+ for(const x of p.board)if(x.ready)for(const target of guard.length&&!hasTag(C[x.id],'v')?guard:[-1,...attackable])a.push({k:'hit',uid:x.uid,target});
  p.hand.forEach((id,h)=>{
   const c=C[id];if(c.c>p.mana||(c.h&&p.board.length>=5))return;
-  const targets=['pin','arrow','bolt'].includes(c.fx)?en:c.fx==='buff'?ally:[-1];
+  if(c.fx==='chorus'&&!p.board.length)return;
+  if(c.fx==='prayer'&&!q.board.length&&!p.board.some(u=>u.hp<(u.maxHp??C[u.id].h)))return;
+  const targets=enemyTarget(c)?en:c.fx==='buff'?ally:[-1];
   for(const target of targets){
    a.push({k:'play',h,target,e:'',et:-1});
-   const e=p.echo;if(!echoOK(c,e))continue;
-   const et=e==='F'&&c.fx!=='bolt'?en:[-1];
+   const e=p.echo;if(!echoOK(c,e)||(c.fx==='pack'&&p.board.length>=4))continue;
+   const et=e==='F'&&fireTarget(c)?en:[-1];
    for(const z of et)a.push({k:'play',h,target,e,et:z});
   }
  });
@@ -142,7 +163,7 @@ function attackPreview(s,a){
  if(a.k!=='hit'||a.target<0)return null;
  const u=s.p[s.cur].board.find(x=>x.uid===a.uid),v=s.p[1-s.cur].board.find(x=>x.uid===a.target);
  if(!u||!v)return null;
- const mine=u.hp<=C[v.id].a+v.buff,theirs=v.hp<=C[u.id].a+u.buff;
+ const mine=u.hp<=attackStat(v),theirs=v.hp<=attackStat(u);
  return {mine,theirs,myMark:mine?C[u.id].mark:'',theirMark:theirs?C[v.id].mark:''};
 }
 function use(s,ac,legal=actions(s)){
@@ -169,10 +190,10 @@ function use(s,ac,legal=actions(s)){
  }
  if(ac.k==='coin'){p.coin=false;p.mana++;log(s,name+'：後攻コインを使用。');return true;}
  if(ac.k==='hit'){
-  const u=p.board.find(x=>x.uid===ac.uid), dmg=C[u.id].a+u.buff;
+  const u=p.board.find(x=>x.uid===ac.uid), dmg=attackStat(u);
   u.ready=false;
   if(ac.target===-1){q.hp-=dmg;log(s,C[u.id].name+' → リーダーに'+dmg+'点。');}
-  else {const v=q.board.find(x=>x.uid===ac.target);v.hp-=dmg;u.hp-=C[v.id].a+v.buff;log(s,C[u.id].name+' ↔ '+C[v.id].name+'。');}
+  else {const v=q.board.find(x=>x.uid===ac.target);v.hp-=dmg;u.hp-=attackStat(v);log(s,C[u.id].name+' ↔ '+C[v.id].name+'。');}
  }else{
   const rush=p.rushHand===ac.h;
   if(rush)p.rushHand=null;
@@ -180,20 +201,35 @@ function use(s,ac,legal=actions(s)){
   const id=p.hand.splice(ac.h,1)[0], c=C[id];p.mana-=c.c;
   if(ac.e)p.echo='';
   log(s,name+'：'+c.name+(ac.e?'（'+markName[ac.e]+'の共鳴）':'')+(rush?'（先駆の火：速攻）':'')+'。');
-  if(c.h)p.board.push({id,uid:++s.uid,hp:c.h,ready:c.tag==='r'||rush,buff:0});
+  if(c.h)p.board.push({id,uid:++s.uid,hp:c.h,ready:hasTag(c,'r')||rush||(c.fx==='dragonRush'&&ac.e==='F'),buff:0});
   const v=q.board.find(x=>x.uid===ac.target);
   if(c.fx==='buff')p.board.find(x=>x.uid===ac.target).buff+=2;
   if(c.fx==='pin')v.hp--;
   if(c.fx==='bolt')v.hp-=2;
   if(c.fx==='arrow')v.hp-=3;
   if(c.fx==='sweep')for(const u of [...p.board,...q.board])u.hp--;
-  if(ac.e==='F'){if(c.fx==='bolt')q.hp--;else q.board.find(x=>x.uid===ac.et).hp--;}
-  if(ac.e==='B'){p.hp=cap(p.hp+2);if(c.fx==='priest')draw(s,i);}
+  if(c.fx==='thread'){v.hp--;extraDraw(s,i,1,c.name);}
+  if(c.fx==='sacrifice'){p.hp-=2;if(p.hp<=0){s.win=1-i;log(s,name+'のリーダーが倒れた。');}else extraDraw(s,i,2,c.name);}
+  if(c.fx==='scribe')extraDraw(s,i,1,c.name);
+  if(c.fx==='seal'){v.hp=0;log(s,C[v.id].name+'を破壊。');}
+  if(c.fx==='chorus')for(const u of p.board){u.atkBonus=(u.atkBonus??0)+1;u.maxHp=(u.maxHp??C[u.id].h)+1;u.hp++;}
+  if(c.fx==='prayer'){for(const u of q.board)u.hp=0;for(const u of p.board)u.hp=u.maxHp??C[u.id].h;}
+  if(ac.e==='F'){
+   if(c.fx==='bolt')q.hp--;
+   else if(c.fx==='dispatch')extraDraw(s,i,2,c.name);
+   else if(c.fx==='pack'){
+    if(p.board.length<5){p.board.push({id,uid:++s.uid,hp:c.h,ready:hasTag(c,'r'),buff:0});log(s,c.name+'のコピーを召喚。');}
+   }else if(fireTarget(c))q.board.find(x=>x.uid===ac.et).hp--;
+  }
+  if(ac.e==='B'){
+   if(c.fx==='scribe')extraDraw(s,i,1,c.name+'の共鳴');
+   else {p.hp=cap(p.hp+2);if(c.fx==='priest')extraDraw(s,i,1,c.name);}
+  }
  }
  dead(s);if(q.hp<=0)s.win=i;if(s.trial==='reclaim'&&i===0&&p.hp>=5){s.win=0;log(s,'課題クリア：鐘を拾い直して4回復。');}return true;
 }
 function drain(s){resolveAutomaticMarks(s);while(s.win===null&&s.pending.length){if(!chooseMark(s,preferredMark(s)))throw new Error('Invalid queued mark');}}
-function value(s,i){if(s.win!==null)return s.win===i?1e4:-1e4;const total=o=>o.hp*.48+Math.min(o.hp,8)*.18+o.hand.length*.38+(o.echo?.36:0)+o.board.reduce((v,u)=>v+(C[u.id].a+u.buff)*.65+u.hp*.42+(C[u.id].tag==='g'?.33:0),0);return total(s.p[i])-total(s.p[1-i]);}
+function value(s,i){if(s.win!==null)return s.win===i?1e4:-1e4;const total=o=>o.hp*.48+Math.min(o.hp,8)*.18+o.hand.length*.43+Math.min(o.hand.length,4)*.21+(o.echo?.36:0)+o.board.reduce((v,u)=>v+attackStat(u)*.65+u.hp*.42+(hasTag(C[u.id],'g')?(o.hp<=10?.62:.36):0)+(hasTag(C[u.id],'v')?.5:0)+(C[u.id].fx==='story'?.45:0),0);return total(s.p[i])-total(s.p[1-i]);}
 // Evaluate attack value after casting a Rush-marked unit; treating the ability
 // as a one-step stat change would hide its benefit from the CPU.
 function rushCastValue(b,i){
@@ -225,12 +261,13 @@ function pick(s,allow=()=>true){const i=s.cur,p=s.p[i],a=actions(s).filter(allow
    }else{
     z-=(p.hp>=18&&p.echo!=='B')?.56:.24;
    }
-  }else if(x.k==='play'&&x.h===p.rushHand){
+  }else if(x.k==='play'&&(x.h===p.rushHand||hasTag(C[p.hand[x.h]],'r')||(C[p.hand[x.h]].fx==='dragonRush'&&x.e==='F'))){
    z=Math.max(z,rushCastValue(b,i).attack-.03);
   }
+  if(x.k==='play'&&C[p.hand[x.h]].fx==='sacrifice'&&b.win===null&&p.hp>5&&p.hand.length<=4&&p.draw.length>=2)z+=.48;
   if(z>score){score=z;best=x;}
  }
  return best;
 }
-if(typeof module!=='undefined')module.exports={C,LEADERS,setLeaderClasses,leaderUnavailable,starter,create,end,actions,use,chooseMark,markOptions,resolveAutomaticMarks,preferredMark,drain,pick,label,mulligan,challenge,codeDeck,deckFromCode,attackPreview};
+if(typeof module!=='undefined')module.exports={C,LEADERS,hasTag,tagLabel,attackStat,setLeaderClasses,leaderUnavailable,starter,create,end,actions,use,chooseMark,markOptions,resolveAutomaticMarks,preferredMark,drain,pick,label,mulligan,challenge,codeDeck,deckFromCode,attackPreview};
 

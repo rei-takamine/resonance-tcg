@@ -48,7 +48,7 @@ async function visit(p){
    }
    return results;
   });
-  assert.equal(samples.length,20);
+  assert.equal(samples.length,await p.evaluate(()=>C.length));
   assert.ok(samples.every(([rms,peak])=>rms>.0003&&peak<.15));
   assert.ok(new Set(samples.map(x=>x[2])).size>=12,'sounds have audible pitch variation');
   await p.locator('#challengeSpend').click();
@@ -85,6 +85,6 @@ async function visit(p){
   await m.locator('.fx-float.fx-damage').filter({hasText:'−3'}).waitFor();
   assert.equal(await m.evaluate(()=>scene.p[0].hp),17,'CPU damage invokes the same effect path');
   assert.deepEqual(errors,[]);
-  console.log('Chromium FX: 20 non-clipping rendered synth profiles; gesture gating, sound and persistent mute; accurate overkill floaters, CPU feedback, lunges, touch, reduced motion, no blocking and no leaked overlay nodes.');
+  console.log('Chromium FX: all non-clipping rendered synth profiles; gesture gating, sound and persistent mute; accurate overkill floaters, CPU feedback, lunges, touch, reduced motion, no blocking and no leaked overlay nodes.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

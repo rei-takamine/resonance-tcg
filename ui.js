@@ -1,5 +1,5 @@
 
-const el=id=>document.getElementById(id), decks=[new Array(20).fill(0),new Array(20).fill(0)];
+const el=id=>document.getElementById(id), decks=[new Array(C.length).fill(0),new Array(C.length).fill(0)];
 let deckCount=decks[0], viewer=0, openingPlayer=null, handoffTo=null;
 function initReview(){scene.history=[...scene.log].reverse();scene.notes=new Map();}
 const skins=['灰炉の守り手','月鐘の守り手','葬鐘の守り手'];
@@ -91,13 +91,13 @@ el('makeCode').addEventListener('click',()=>{
 });
 el('loadCode').addEventListener('click',()=>{
  const counts=deckFromCode(el('deckCode').value);
- if(!counts){showShare('読み込めません。R1-から始まるコードを確認してください。デッキは変更していません。');return;}
- for(let j=0;j<20;j++)deckCount[j]=counts[j];
+ if(!counts){showShare('読み込めません。R1- または R2- から始まるコードを確認してください。デッキは変更していません。');return;}
+ for(let j=0;j<C.length;j++)deckCount[j]=counts[j]??0;
  deckView();showShare('P'+(deckCount===decks[0]?'1':'2')+'に20枚を読み込みました。進行中の対戦には影響しません。');
 });
 function deckView(){const chosen=codeDeck(deckCount);
  for(const b of document.querySelectorAll('[data-starter]')){
-  const counts=new Array(20).fill(0);
+  const counts=new Array(C.length).fill(0);
   starter(b.dataset.starter).forEach(i=>counts[i]++);
   b.setAttribute('aria-pressed',String(Boolean(chosen&&chosen===codeDeck(counts))));
  }
@@ -137,7 +137,7 @@ function inspect(id,condition='',stats=''){
  }else{
   const c=C[id];
   el('inspectName').textContent=c.name;
-  el('inspectMeta').textContent=c.c+' マナ｜'+(c.h?'ユニット '+(stats||c.a+'/'+c.h):'呪文')+(c.tag==='g'?'｜守護':c.tag==='r'?'｜速攻':'');
+  el('inspectMeta').textContent=c.c+' マナ｜'+(c.h?'ユニット '+(stats||c.a+'/'+c.h):'呪文')+(tagLabel(c)?'｜'+tagLabel(c):'');
   el('inspectText').textContent=label(id)||'追加効果なし';
  }
  el('inspectState').hidden=!condition;el('inspectState').textContent=condition;
@@ -171,8 +171,8 @@ function handWhy(s,p,card,playable){
  if(s.cur!==viewer)return '相手のターン';
  if(card.c>p.mana)return 'マナが '+(card.c-p.mana)+' 足りない';
  if(card.h&&p.board.length>=5)return '自分の場が満員（5体）';
- if(!playable)return card.fx==='buff'?'対象の味方がいない':'対象の敵がいない';
- if(['arrow','bolt','pin'].includes(card.fx))return '使える：敵ユニットへ';
+ if(!playable)return ['buff','chorus'].includes(card.fx)?'対象の味方がいない':card.fx==='prayer'?'破壊・回復の対象がいない':'対象の敵がいない';
+ if(['arrow','bolt','pin','thread','seal'].includes(card.fx))return '使える：敵ユニットへ';
  if(card.fx==='buff')return '使える：味方ユニットへ';
  return '使える：自分の場へ';
 }
@@ -241,7 +241,9 @@ function aimHint(source,target){
  const legal=optionsFor(source).some(a=>matches(a,target,source));
  if(legal)return source.kind==='hit'?'離して攻撃':source.kind==='bonus'?'離して火の共鳴':'離して使用';
  if(source.kind==='hit'&&Number(target.dataset.owner)===1-viewer
-   &&scene.p[1-viewer].board.some(u=>C[u.id].tag==='g'))return '守護を先に攻撃';
+   &&target.dataset.zone==='unit'&&hasTag(C[scene.p[1-viewer].board.find(u=>u.uid===Number(target.dataset.uid))?.id]??{tag:''},'v'))return '威圧：攻撃対象にできません';
+ if(source.kind==='hit'&&Number(target.dataset.owner)===1-viewer
+   &&scene.p[1-viewer].board.some(u=>hasTag(C[u.id],'g'))&&!hasTag(C[scene.p[viewer].board.find(u=>u.uid===source.id)?.id]??{tag:''},'v'))return '守護を先に攻撃';
  if(source.kind==='hit')return '敵ユニットか敵リーダーへ';
  if(source.kind==='bonus')return '光っている敵ユニットへ';
  return handWhy(scene,scene.p[viewer],C[scene.p[viewer].hand[source.id]],true).replace('使える：','');
@@ -399,11 +401,11 @@ function drawView(){
   if(!o.board.length){const empty=document.createElement('p');empty.className='empty';empty.textContent=own?'ここに手札を置く':'相手のユニットなし';line.append(empty);}
   for(const u of o.board){
    const source=own&&entries.some(a=>a.k==='hit'&&a.uid===u.uid)?{kind:'hit',id:u.uid}:null;
-   const stats=(C[u.id].a+u.buff)+'/'+u.hp,guard=C[u.id].tag==='g';
-   const condition=own?(source?'攻撃できる':s.win!==null?'対戦終了':s.pending.length?'先に残響を選択':s.cur!==viewer?'相手のターン':'このターンは攻撃不可'):(guard?'守護：このユニットを先に攻撃':'敵ユニット');
+   const stats=attackStat(u)+'/'+u.hp,guard=hasTag(C[u.id],'g'),intimidate=hasTag(C[u.id],'v');
+   const condition=own?(source?'攻撃できる':s.win!==null?'対戦終了':s.pending.length?'先に残響を選択':s.cur!==viewer?'相手のターン':'このターンは攻撃不可'):(intimidate?'威圧：攻撃対象にできません（呪文は有効）':guard?'守護：このユニットを先に攻撃':'敵ユニット');
    const card=mkCard(u.id,e=>{show();clickUnit(source,card,e);},stats,select?.kind==='hit'&&select.id===u.uid);
    const show=inspectCard(card,u.id,condition,stats);
-   if(guard||source)card.querySelector?.('.card-top')?.append(textSpan('unit-state',guard?'守護':'攻撃可'));
+   if(guard||source||intimidate)card.querySelector?.('.card-top')?.append(textSpan('unit-state',guard?'守護':intimidate?'威圧':'攻撃可'));
    card.dataset.guard=String(guard);card.dataset.ready=String(!!source);
    card.dataset.zone='unit';card.dataset.owner=i;card.dataset.uid=u.uid;
    if(source&&select?.kind!=='leader'){card.dataset.source='hit';card.classList.add('active-source');card.addEventListener('pointerdown',e=>beginPointer(e,card,source));}
@@ -517,7 +519,7 @@ el('challengeSpend').addEventListener('click',()=>openTrial('spend'));
 el('challengeReclaim').addEventListener('click',()=>openTrial('reclaim'));
 function matchText(withNotes){
  if(!scene||withNotes&&scene.win===null)return null;
- const lines=['残響 TCG v0.16.1',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
+ const lines=['残響 TCG v0.17',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
    scene.win===null?'進行中':who(scene,scene.win)+'の勝利','',...scene.history];
  if(withNotes)lines.push('','【対戦後の判断メモ】',...[...scene.notes.values()].map(({i,t,note})=>'R'+(1+Math.floor(t/2))+'・'+who(scene,i)+'：'+note));
  return lines.join('\n')+'\n';

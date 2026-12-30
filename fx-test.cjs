@@ -18,7 +18,7 @@ const totals=r=>get(r,'damage').map(e=>[e.owner,e.uid,e.amount,!!e.dead]).sort((
 assert.equal(FX.themes.length,C.length);
 assert.equal(new Set(FX.themes.map(t=>[t.kind,t.color,t.note].join(':'))).size,C.length);
 for(const [id,c] of C.entries()){
- const s=arena(id),r=act(s,a=>a.k==='play'&&([4].includes(id)?a.target===1:['pin','bolt','arrow'].includes(c.fx)?a.target===2:true));
+ const s=arena(id),r=act(s,a=>a.k==='play'&&([4].includes(id)?a.target===1:['pin','bolt','arrow','thread','seal'].includes(c.fx)?a.target===2:true));
  assert.equal(r.theme.id,id,`card ${id} applies its own look and sound`);
  if(c.h){
   assert.equal(get(r,'summon').length,1);
@@ -57,7 +57,7 @@ assert.deepEqual(totals(act(lethal,a=>a.k==='hit'&&a.target===-1)),[[1,-1,4,fals
 const mark=arena(1);mark.p[0].echo='F';
 const hit=act(mark,a=>a.k==='hit'&&a.target===3);
 assert.equal(get(hit,'damage').length,2);assert.equal(mark.p[0].echo,'F');assert.equal(mark.pending.length,0);
-console.log('FX: mapped 20/20 card styles and sounds; verified both actor sides, simultaneous death, exact overkill, Fire/Bell, combined damage, sweep, buffs, capped heals and leader hits.');
+console.log('FX: mapped '+C.length+'/'+C.length+' card styles and sounds; verified both actor sides, simultaneous death, exact overkill, Fire/Bell, combined damage, sweep, buffs, capped heals and leader hits.');
 const {create,setLeaderClasses,starter}=require('./engine');
 for(const klass of [0,1,2]){
  const s=create(starter('灰の炉'),starter('月の鐘楼'),0,()=>.5);

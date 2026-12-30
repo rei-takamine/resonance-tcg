@@ -6,7 +6,10 @@ const FX=(()=>{
   ['buff','#ffd477',76],['beast','#ff774d',52],['heal','#9debc9',79],['bolt','#ffce58',71],
   ['blade','#ff824a',65],['beast','#fba658',47],['bell','#eaddb5',74],['needle','#d9f2ff',94],
   ['guard','#85bbff',56],['bell','#a8efff',88],['beast','#b9b2cc',48],['area','#ffc36e',63],
-  ['guard','#b9d6ff',51],['arrow','#ffc175',70],['bell','#c4d9ff',69],['guard','#9ae4ff',44]
+  ['guard','#b9d6ff',51],['arrow','#ffc175',70],['bell','#c4d9ff',69],['guard','#9ae4ff',44],
+  ['charge','#f89b4c',72],['area','#d95c5e',53],['beast','#ff693c',57],['blade','#d2b4ee',66],
+  ['bell','#83e2da',85],['needle','#b9f4ec',95],['bolt','#b59bff',62],['buff','#aadeff',78],
+  ['heal','#cbdf9c',80],['area','#e9b4ff',45]
  ].map(([kind,color,note],id)=>({id,kind,color,note}));
  const plain={kind:'charge',color:'#ffdd8a',note:65};
  const fire={kind:'fire',color:'#ff8e43',note:75};
@@ -16,7 +19,7 @@ const FX=(()=>{
  const rules=()=>typeof C!=='undefined'?C:typeof require==='function'?require('./engine').C:[];
  const freeze=s=>({cur:s.cur,p:s.p.map(p=>({hp:p.hp,echo:p.echo,hand:[...p.hand],
   leaderClass:p.leaderClass,leaderUsed:p.leaderUsed,rushHand:p.rushHand,
-  board:p.board.map(u=>({id:u.id,uid:u.uid,hp:u.hp,buff:u.buff||0}))}))});
+  board:p.board.map(u=>({id:u.id,uid:u.uid,hp:u.hp,buff:u.buff||0,atkBonus:u.atkBonus||0}))}))});
  const key=(i,u)=>i+':'+u;
  const unit=(s,i,uid)=>s.p[i].board.find(x=>x.uid===uid);
  // Derive confirmed damage from state, not log wording. For a unit removed on
@@ -34,26 +37,30 @@ const FX=(()=>{
    if(!from)return result;
    result.theme=style(from.id);
    event('lunge',i,from.uid,{toOwner:j,toUid:a.target});
-   if(to){add(j,to.uid,cards[from.id].a+from.buff); add(i,from.uid,cards[to.id].a+to.buff);}
+   if(to){add(j,to.uid,cards[from.id].a+from.buff+(from.atkBonus??0)); add(i,from.uid,cards[to.id].a+to.buff+(to.atkBonus??0));}
    phase=105;
   }else if(a.k==='play'){
    const id=p.hand[a.h],c=cards[id];
    if(!c)return result;
    result.theme=style(id);
-   const born=scene.p[i].board.find(u=>u.id===id&&!unit(before,i,u.uid));
-   if(born)event('summon',i,born.uid,{card:id});
+   for(const born of scene.p[i].board.filter(u=>u.id===id&&!unit(before,i,u.uid)))event('summon',i,born.uid,{card:id});
    if(c.fx==='buff'){
     const u=unit(before,i,a.target),v=unit(scene,i,a.target);
     if(v&&u&&v.buff>u.buff)event('buff',i,u.uid,{amount:v.buff-u.buff,fromHand:a.h});
    }
-   const base={pin:1,bolt:2,arrow:3}[c.fx];
+   const base={pin:1,thread:1,bolt:2,arrow:3,seal:unit(before,j,a.target)?.hp}[c.fx];
    if(base){add(j,a.target,base);event('projectile',i,-2,{toOwner:j,toUid:a.target,fromHand:a.h});phase=72;}
    if(c.fx==='sweep'){
     for(const n of [i,j])for(const u of before.p[n].board)add(n,u.uid,1);
     event('area',j,-2,{fromHand:a.h});phase=55;
    }
-   if(a.e&&p.echo===a.e&&scene.p[i].echo!==p.echo){
-    const ri=a.e==='F'?j:i,ru=a.e==='F'?(c.fx==='bolt'?-1:a.et):-1;
+   if(c.fx==='chorus')for(const u of p.board){const v=unit(scene,i,u.uid);if(v?.atkBonus>u.atkBonus)event('teamBuff',i,u.uid);}
+   if(c.fx==='prayer'){event('area',j,-2,{fromHand:a.h});phase=65;}
+   const drawn=scene.p[i].hand.length-p.hand.length+1;
+   if(drawn>0)event('cardDraw',i,-2,{amount:drawn,delay:60});
+   if(a.e&&p.echo===a.e){
+    const targetedFire=a.e==='F'&&!['dispatch','pack','dragonRush'].includes(c.fx);
+    const ri=targetedFire?j:i,ru=targetedFire?(c.fx==='bolt'?-1:a.et):-1;
     event('resonate',ri,ru,{fromMark:i,flavor:a.e,delay:34});
     if(a.e==='F'&&a.et>=0)add(j,a.et,1);
     phase=Math.max(phase,90);
@@ -77,6 +84,7 @@ const FX=(()=>{
     const v=unit(scene,n,u.uid),attempted=estimate.get(key(n,u.uid))||0;
     const amount=v?u.hp-v.hp:Math.max(u.hp,attempted);
     if(amount>0)event('damage',n,u.uid,{amount,delay:phase,dead:!v,recoil:a.k==='hit'&&n===i});
+    if(amount<0&&a.k==='play'&&cards[p.hand[a.h]]?.fx==='prayer')event('heal',n,u.uid,{amount:-amount,delay:phase});
    }
   }
   return result;
@@ -223,6 +231,10 @@ const FX=(()=>{
     if(targetCard)textEffect('buff',targetCard,theme,d,'速攻');
    }else if(ev.kind==='leaderHealth'){
     spawn('fx-ring',pos,340,theme,d);textEffect('buff',pos,theme,d,'体力+'+ev.amount);
+   }else if(ev.kind==='teamBuff'){
+    spawn('fx-ring',pos,340,theme,d);textEffect('buff',pos,theme,d,'+1/+1');
+   }else if(ev.kind==='cardDraw'){
+    textEffect('buff',pos,theme,d,ev.amount+'枚ドロー');
    }else if(ev.kind==='leaderDraw'){
     textEffect('buff',pos,theme,d,'1枚ドロー');
    }else if(ev.kind==='coin'){spawn('fx-ring',pos,350,theme);}

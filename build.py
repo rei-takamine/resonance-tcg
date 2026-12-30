@@ -11,7 +11,8 @@ if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+", a.version):
     p.error("Use a version such as v0.12.")
 root = Path(__file__).resolve().parent
 art, missing = {}, []
-for i in range(20):
+CARD_COUNT = 30
+for i in range(CARD_COUNT):
     f = root / "art" / f"{i:02}.jpg"
     if f.is_file():
         b = f.read_bytes()
@@ -80,7 +81,7 @@ html.write_text(re.sub(r"__[A-Z_]+__", lambda m: replacements.get(m[0], m[0]), s
 with zipfile.ZipFile(out / f"{name}.zip", "w", zipfile.ZIP_DEFLATED) as z:
     z.write(html, html.name)
     z.write(root / "README.md", "遊び方.md")
-print(f"Built {html.name} with {len(art)}/20 card illustrations and {len(leaders)} leader skins.")
+print(f"Built {html.name} with {len(art)}/{CARD_COUNT} card illustrations and {len(leaders)} leader skins.")
 
 if a.pages:
     # Publish ordinary static files, no bundled/base64 images or inline code.

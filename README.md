@@ -2,10 +2,10 @@
 
 ブラウザですぐ遊ぶ：[残響 TCG](https://rei-takamine.github.io/resonance-tcg/)（GitHub Pages）。
 
-オフライン版は ZIP を展開して `Resonance-TCG-v0.16.1.html` を Chrome / Edge で開いてください。サーバー、ネット接続、ログインは不要です。まずは課題CかCPU戦から。
+オフライン版は ZIP を展開して `Resonance-TCG-v0.17.html` を Chrome / Edge で開いてください。サーバー、ネット接続、ログインは不要です。まずは課題CかCPU戦から。
 
 - 手札のユニットは自分の場に、対象のある呪文は光っている対象に重ねると使えます。
-- 攻撃は自分のユニットを敵ユニットか敵リーダーの絵全体に重ねます。守護がいる間は守護だけに攻撃できます。対象に重ねると相打ちや印のプレビューが読めます。
+- 攻撃は自分のユニットを敵ユニットか敵リーダーの絵全体に重ねます。守護がいる間は守護だけに攻撃できます（威圧は例外。威圧のユニットも呪文によるダメージ・破壊は受けます）。対象に重ねると相打ちや印のプレビューが読めます。
 - ドラッグの代わりに、カードを一度選んでから光った対象をクリック／タップ、またはTabとEnterで操作できます。Escで選択解除します。
 - 残響の印は空き枠なら自動取得、同じ印なら自動維持。異なる印に上書きするかだけ選びます。火または鐘の印を生むカードは二択です。
 - 盤面の「印を温存」（初期設定）／「印を使う」で自動共鳴を切り替えられます。使い先が一つなら召喚や呪文と同時に発動。候補が複数なら敵ユニットを選ぶまでは印もカードも消費しません。
@@ -16,7 +16,26 @@
   - アグロ「先駆の火」：1マナ。手札の速攻を持たないユニット1枚に、このターンだけ速攻を付与します。召喚分のマナも必要です。
   - ミッドレンジ「鐘楼の庇護」：2マナ。場の味方全員の最大体力と現在体力を1増やします。
   - コントロール「余韻の祈り」：2マナ。2回復。鐘の印があり、山札が残っていれば印を使わず1枚引きます。
+- カードプールは30種。旧20種のR1デッキコードは従来どおり読み込め、新規カード入りはR2で共有できます。アグロは速攻・自傷ドロー・火の複製、ミッドレンジは守護と全体永続強化、コントロールはドロー・継続回復・破壊呪文を中心に構築しました。
 - アグロ「灰の炉」、ミッドレンジ「月の鐘楼」、コントロール「葬鐘の回廊」。オンライン対戦は未実装です。旧版の同じ端末での2人モードは通常画面から外し、ローカルのみの回帰テストに残しました。
+
+### 追加カードとルール
+既存20枚のIDとイラストは維持し、以下の10種を末尾に追加。終鐘の翼竜は従来の5/5/4に「共鳴・火：速攻を得る」を追加しました。
+
+|カード|コスト/攻撃/体力|効果|
+|---|---|---|
+|灰燼の急使|2/1/2|速攻。共鳴・火：2枚ドロー|
+|炉火の代償|1（呪文）|自分のリーダーに2点、2枚ドロー|
+|炎環の猟犬|3/1/2|速攻。死亡：火。共鳴・火：コピー1体（空きが2枠ある場合のみ）|
+|星穿ちの傭兵|7/4/1|速攻・威圧|
+|鐘の書記|2/0/2|守護、死亡：鐘。召喚時1枚ドロー。共鳴・鐘：さらに1枚ドロー|
+|観測の火糸|2（呪文）|敵1体に1点、1枚ドロー|
+|封鐘|4（呪文）|敵1体を破壊|
+|月光の合奏|3（呪文）|場の味方全員を永続的に+1/+1|
+|鎮魂の語り部|4/1/4|守護、死亡：鐘。自ターン開始にリーダーを2回復|
+|終夜の祈祷|8（呪文）|敵全員を破壊し、味方全員を全回復|
+
+威圧は敵の守護を無視して攻撃できますが、敵の威圧も攻撃対象に選べません。呪文では対象にできます。コピーは空き枠に通常召喚し、共鳴のコピー効果を再帰的には発動しません。永続強化は次のターンにも残り、全回復は強化後の最大体力まで。ドロー効果で山札が切れた場合も敗北します。
 
 ### 開発・公開
 - `shell.html`：画面のHTMLテンプレート。
@@ -24,16 +43,17 @@
 - `cards.js`：カード・リーダーのデータ。既存カードIDは変更しない。
 - `engine.js`：ルール・CPUロジック。 `ui.js`：入力・描画。 `fx.js`：演出。
 - `art/`：カード、リーダー、主力カードのJPEG素材。
-- `python build.py v0.16.1 --pages`：`docs/` の静的サイトを再生成（HTML、CSS、JS、JPEGを分離）。オンライン版はこの生成物から配信する。
-- `python build.py v0.16.1`：従来のオフライン用HTMLとZIPを `dist/` に生成。単一HTMLは配布用生成物に限り、ソースを直接編集しない。
+- `python build.py v0.17 --pages`：`docs/` の静的サイトを再生成（HTML、CSS、JS、JPEGを分離）。オンライン版はこの生成物から配信する。
+- `python build.py v0.17`：従来のオフライン用HTMLとZIPを `dist/` に生成。単一HTMLは配布用生成物に限り、ソースを直接編集しない。
 - 確認用ローカルサーバー：`python -m http.server 8000 --directory docs`、ブラウザで http://localhost:8000 を開く。
 
 ### 検証と参考
 
+- `node card-expansion-test.cjs` と `node browser-expansion.cjs` で新カードの効果とドラッグ・タッチ操作を検証。
 - `node marks-test.cjs`、`node challenge-b-test.cjs`、`node fx-test.cjs`、`node leader-engine-test.cjs` で課題・効果の回帰テスト。
-- Playwright と Chromium がある環境で `node browser-v015.cjs`、`GAME_VERSION=v0.15 node browser-fx.cjs`、`GAME_VERSION=v0.15 node browser-challenge-b.cjs`。残響の再開は `GAME_VERSION=v0.16.1 node browser-marks.cjs`。既存の Chromium は `BROWSER_EXECUTABLE` で指定できます。分割版は `GAME_URL=http://localhost:8000/ node browser-v015.cjs` 等で同じテストを実行できます。スクリーンショットとアセット読み込み・画面幅検証は `GAME_URL=http://localhost:8000/ node design-preview.cjs`。スマホ幅とタッチは Chromium のエミュレーションで検証しています。
+- Playwright と Chromium がある環境で `node browser-v015.cjs`、`GAME_VERSION=v0.17 node browser-fx.cjs`、`GAME_VERSION=v0.17 node browser-challenge-b.cjs`。残響の再開は `GAME_VERSION=v0.17 node browser-marks.cjs`。既存の Chromium は `BROWSER_EXECUTABLE` で指定できます。分割版は `GAME_URL=http://localhost:8000/ node browser-v015.cjs` 等で同じテストを実行できます。スクリーンショットとアセット読み込み・画面幅検証は `GAME_URL=http://localhost:8000/ node design-preview.cjs`。スマホ幅とタッチは Chromium のエミュレーションで検証しています。
 - 盤面、コスト、攻撃先の見せ方の参考: [シャドウバースWB公式ヘルプ](https://shadowverse-wb.com/ja/help/?tab=tab1)。表示を短く、操作先を大きくし、着弾の数字や主力の特別演出を使う考え方: [Mega CritのUI紹介](https://megacrit.com/news/2024-11-07-neowsletter-issue-4/)。イラスト・演出・音は本作独自です。
-- CPU同士の固定シード試行は `node leader-balance.cjs`。同条件でリーダー能力を無効にした比較は `NO_LEADERS=1 node leader-balance.cjs`。人間同士のバランス確認とは区別しています。
+- CPU同士の固定シード試行は `node leader-balance.cjs`。デッキ別の手札枚数・追加ドローは `node starter-balance.cjs`。同条件でリーダー能力を無効にした比較は `NO_LEADERS=1 node leader-balance.cjs`。人間同士のバランス確認とは区別しています。
 
 ### UI設計 v0.16
 - [Apple HIG Layout](https://developer.apple.com/design/human-interface-guidelines/layout)：主要操作の優先、段階的開示、タッチとキーボード双方。
