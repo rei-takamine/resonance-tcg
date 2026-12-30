@@ -517,7 +517,7 @@ el('challengeSpend').addEventListener('click',()=>openTrial('spend'));
 el('challengeReclaim').addEventListener('click',()=>openTrial('reclaim'));
 function matchText(withNotes){
  if(!scene||withNotes&&scene.win===null)return null;
- const lines=['残響 TCG v0.15',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
+ const lines=['残響 TCG v0.16.1',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
    scene.win===null?'進行中':who(scene,scene.win)+'の勝利','',...scene.history];
  if(withNotes)lines.push('','【対戦後の判断メモ】',...[...scene.notes.values()].map(({i,t,note})=>'R'+(1+Math.floor(t/2))+'・'+who(scene,i)+'：'+note));
  return lines.join('\n')+'\n';

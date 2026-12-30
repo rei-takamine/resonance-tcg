@@ -193,15 +193,18 @@ function fx(method,...args){try{return typeof FX==='undefined'?undefined:FX[meth
 function apply(a){
  const frame=fx('capture',scene,viewer);
  if(!use(scene,a))return;
- select=null;pump();fx('play',frame,scene,viewer,a);
+ select=null;pump();fx('play',frame,scene,viewer,a);fx('mark',frame,scene,viewer);
  if(!el('game').hidden)el('status').focus?.({preventScroll:true});
 }
 function finishMark(s,mark){
+ if(s!==scene||s.win!==null||s.pending[0]?.i!==viewer)return;
  const frame=fx('capture',s,viewer);
  if(!chooseMark(s,mark))return;
- if(s===scene&&s.local&&s.win===null&&viewer!==(s.pending[0]?.i??s.cur))pump();else drawView();
+ select=null;
+ // The next queued mark may belong to CPU on either player's turn.
+ // Always resume the same state machine; rendering alone would deadlock it.
+ pump();
  fx('mark',frame,s,viewer);
- if(!s.local&&s.cur===1&&!s.pending.length)pump();
 }
 const sound=el('sound');
 if(sound&&typeof FX!=='undefined'){
@@ -432,12 +435,10 @@ function drawView(){
  if(d?.i===viewer&&s.win===null){
   markHint.hidden=false;
   markHint.textContent=d.name+'が倒れました。'+(p.echo?'いまの印は「'+markName[p.echo]+'」。印は1枠です。':'印の枠は空いています。');
-  const marks=d.mark==='X'?['F','B']:[d.mark];
-  for(const e of marks){
-   const message=p.echo===e?markName[e]+'のまま（増えない）':p.echo?markName[p.echo]+' → '+markName[e]+'に上書き':markName[e]+'の印を保存';
-   choices.append(btn(message,()=>finishMark(s,e),'primary'));
+  for(const e of markOptions(s)){
+   const message=!e?'新しい印を取らない':p.echo===e?markName[e]+'の印を維持':p.echo?markName[p.echo]+' → '+markName[e]+'に上書き':markName[e]+'の印を保存';
+   choices.append(btn(message,()=>finishMark(s,e),e&&e!==p.echo?'primary':''));
   }
-  choices.append(btn(p.echo?'新しい印を取らない':'印を取らない',()=>finishMark(s,'')));
  }else if(select?.kind==='bonus'){
   markZones(select);
   markHint.hidden=false;
@@ -462,22 +463,26 @@ function drawView(){
  el('reviewHint').hidden=!finishedWithNotes;
  el('log').replaceChildren(...s.log.map(t=>{const p=document.createElement('p');p.textContent=t;return p;}));
 }
+let cpuTimer=null;
 function pump(){
+ if(cpuTimer!==null){clearTimeout(cpuTimer);cpuTimer=null;}
  const s=scene,gen=generation;
+ resolveAutomaticMarks(s);
  if(s.local){
    const next=s.pending[0]?.i??s.cur;
    if(s.win===null&&viewer!==next){if(handoffTo!==next)cover(next);return;}
    drawView();return;
  }
  let markFrame;
- while(s.win===null&&s.pending[0]?.i===1){const d=s.pending[0],p=s.p[1];markFrame??=fx('capture',s,viewer);chooseMark(s,d.mark==='X'?(p.hp<=14?'B':'F'):p.echo==='F'&&d.mark==='B'&&p.hp>15?'':d.mark);}
+ while(s.win===null&&s.pending[0]?.i===1){markFrame??=fx('capture',s,viewer);if(!chooseMark(s,preferredMark(s)))throw new Error('Invalid CPU mark choice');}
  drawView();
  if(markFrame)fx('mark',markFrame,s,viewer);
  if(s.win!==null||s.pending.length||s.cur===0)return;
- setTimeout(()=>{
+ cpuTimer=setTimeout(()=>{
+  cpuTimer=null;
   if(gen!==generation||s!==scene||s.cur!==1||s.pending.length||s.win!==null)return;
   const a=pick(s),frame=fx('capture',s,viewer);
-  if(a){if(!use(s,a))return;drawView();fx('play',frame,s,viewer,a);}
+  if(a){if(!use(s,a))return;drawView();fx('play',frame,s,viewer,a);fx('mark',frame,s,viewer);}
   else{if(!end(s))return;drawView();fx('turn',frame,s,viewer);}
   pump();
  },180);
@@ -512,7 +517,7 @@ el('challengeSpend').addEventListener('click',()=>openTrial('spend'));
 el('challengeReclaim').addEventListener('click',()=>openTrial('reclaim'));
 function matchText(withNotes){
  if(!scene||withNotes&&scene.win===null)return null;
- const lines=['残響 TCG v0.15',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
+ const lines=['残響 TCG v0.16.1',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
    scene.win===null?'進行中':who(scene,scene.win)+'の勝利','',...scene.history];
  if(withNotes)lines.push('','【対戦後の判断メモ】',...[...scene.notes.values()].map(({i,t,note})=>'R'+(1+Math.floor(t/2))+'・'+who(scene,i)+'：'+note));
  return lines.join('\n')+'\n';
